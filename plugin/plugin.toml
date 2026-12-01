@@ -1,6 +1,6 @@
 id           = "necrqum/hotkeys"
 name         = "Hotkey Helper"
-version      = "0.3.3"
+version      = "0.4.0"
 plugin_api   = 42
 author       = "necrqum"
 license      = "MIT"
@@ -8,6 +8,13 @@ icon         = "keyboard"
 description  = "Searchable cheat sheet of every hotkey on your system, themed by your Noctalia palette."
 tags         = ["panel", "productivity", "keybinds", "hyprland"]
 dependencies = []
+
+[[setting]]
+key            = "debug_keys"
+type           = "bool"
+label_key      = "settings.debug_keys.label"
+description_key = "settings.debug_keys.description"
+default        = false
 
 [[setting]]
 key            = "scan_lua_configs"
@@ -29,7 +36,7 @@ entry          = "panel.luau"
 width          = 780
 height         = 640
 keyboard_focus = "exclusive"
-capture_keys   = ["Escape", "Return", "Up", "Down", "Page_Up", "Page_Down", "Home", "End"]
+capture_keys   = ["Escape", "Return", "Up", "Down", "Left", "Right", "Page_Up", "Page_Down", "Home", "End"]
 
 [[widget]]
 id    = "toggle"

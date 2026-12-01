@@ -68,8 +68,10 @@ bind = $mainMod, K, exec, noctalia msg panel-toggle necrqum/hotkeys:panel
 In the panel:
 
 - **Type** to fuzzy-search all hotkeys
-- **Dropdown** filters by category
-- **Click a row** to copy its command (or key combo) to the clipboard
+- **↑ / ↓** move the selection (hold to keep scrolling), **PgUp / PgDn** page,
+  **Home / End** jump to the start / end
+- **← / →** switch the category filter
+- **Click a row** (or press **Return**) to copy its command or key combo
 - **Hover** a row to highlight it and see its full command as a tooltip
 - **Mouse wheel** scrolls the list
 - **Esc** closes the panel

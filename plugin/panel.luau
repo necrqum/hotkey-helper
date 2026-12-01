@@ -55,6 +55,7 @@ local scanError = nil
 local query = ""
 local selected = 1
 local category = "All"
+local catOptions = { "All" }
 local flashUntil = nil
 local flashText = nil
 local openCount = 0
@@ -292,6 +293,29 @@ local function scanTick()
   end
 end
 
+local function switchCategory(delta)
+  local n = #catOptions
+  if n < 2 then
+    return
+  end
+  local idx = 1
+  for i, c in ipairs(catOptions) do
+    if c == category then
+      idx = i
+      break
+    end
+  end
+  idx = idx + delta
+  if idx < 1 then
+    idx = n
+  elseif idx > n then
+    idx = 1
+  end
+  category = catOptions[idx]
+  selected = 1
+  render()
+end
+
 local function moveSelection(delta)
   if #filtered == 0 then
     return
@@ -363,7 +387,7 @@ function render()
   table.sort(categories, function(a, b)
     return catRank(a) < catRank(b)
   end)
-  local catOptions = { "All" }
+  catOptions = { "All" }
   for _, c in ipairs(categories) do
     table.insert(catOptions, c)
   end
@@ -478,7 +502,7 @@ function render()
     body,
     ui.row({ gap = 8, align = "center" }, {
       ui.label({
-        text = flashText or "Click a row to copy  ·  ↑↓ select  ·  PgUp/PgDn page  ·  ↵ copy  ·  Esc close",
+        text = flashText or "Click a row to copy  ·  ↑↓ select  ·  PgUp/PgDn page  ·  ←→ filter  ·  ↵ copy  ·  Esc close",
         fontSize = 11,
         color = "on_surface/0.4",
         flexGrow = 1,
@@ -647,46 +671,60 @@ end
 -- Noctalia on this system runs plugin_api 42, which swallows native key
 -- auto-repeat for captured keys. Holding a key therefore repeats via the
 -- panel's own timer: beginRepeat arms it on press, the release event (or
--- Escape, typing, or closing the panel) stops it.
+-- Escape, typing, or closing the panel) stops it. Chords are matched
+-- case-insensitively and `pressed` is accepted as string or boolean, since
+-- hosts have shipped both encodings.
 function onKey(chord, pressed)
-  if pressed == "true" then
-    if chord == "Escape" then
+  local raw = tostring(chord)
+  local c = raw:lower()
+  local isPress = (pressed == true or tostring(pressed) == "true")
+  if noctalia.getConfig("debug_keys") == true then
+    flash("key: " .. raw .. " · pressed=" .. tostring(pressed))
+  end
+  if isPress then
+    if c == "escape" then
       stopRepeat()
       panel.close()
-    elseif chord == "Down" then
+    elseif c == "down" then
       moveSelection(1)
       beginRepeat(1)
-    elseif chord == "Up" then
+    elseif c == "up" then
       moveSelection(-1)
       beginRepeat(-1)
-    elseif chord == "Page_Down" or chord == "PageDown" then
+    elseif c == "page_down" or c == "pagedown" then
       moveSelection(PAGE_STEP)
       beginRepeat(PAGE_STEP)
-    elseif chord == "Page_Up" or chord == "PageUp" then
+    elseif c == "page_up" or c == "pageup" then
       moveSelection(-PAGE_STEP)
       beginRepeat(-PAGE_STEP)
-    elseif chord == "Home" then
+    elseif c == "home" then
       stopRepeat()
       if #filtered > 0 and selected ~= 1 then
         selected = 1
         render()
       end
-    elseif chord == "End" then
+    elseif c == "end" then
       stopRepeat()
       if #filtered > 0 and selected ~= #filtered then
         selected = #filtered
         render()
       end
-    elseif chord == "Return" then
+    elseif c == "return" or c == "enter" then
       stopRepeat()
       copySelected()
+    elseif c == "right" then
+      stopRepeat()
+      switchCategory(1)
+    elseif c == "left" then
+      stopRepeat()
+      switchCategory(-1)
     end
   else
-    if chord == "Down" or chord == "Page_Down" or chord == "PageDown" then
+    if c == "down" or c == "page_down" or c == "pagedown" then
       if repeatDir == "down" then
         stopRepeat()
       end
-    elseif chord == "Up" or chord == "Page_Up" or chord == "PageUp" then
+    elseif c == "up" or c == "page_up" or c == "pageup" then
       if repeatDir == "up" then
         stopRepeat()
       end
