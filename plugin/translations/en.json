@@ -1,0 +1,6 @@
+{
+  "settings.scan_lua_configs.label": "Scan Lua configs",
+  "settings.scan_lua_configs.description": "Best-effort scan of WezTerm, Neovim and Awesome configs for keybinds.",
+  "settings.extra_sources.label": "Extra config files",
+  "settings.extra_sources.description": "Additional config files to scan for hotkeys (one path per entry, e.g. ~/.config/wezterm/wezterm.lua)."
+}
