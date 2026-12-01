@@ -45,9 +45,11 @@ local SCAN_CHUNK = 40
 local PAGE_STEP = 12
 local SCAN_INTERVAL = 30
 local IDLE_INTERVAL = 1000
-local REPEAT_DELAY = 350
-local REPEAT_RATE = 60
-local REPEAT_PAGE_RATE = 250
+local REPEAT_TICK = 20
+local REPEAT_START_VEL = 8
+local REPEAT_ACCEL = 50
+local REPEAT_MAX_VEL = 75
+local REPEAT_MAX_DT = 0.05
 
 local bindings = {}
 local filtered = {}
@@ -65,7 +67,12 @@ local panelOpen = false
 local rowCache = {}
 local repeatDir = nil
 local repeatDelta = 0
-local repeatNext = 0
+local repeatVel = 0
+local repeatAccum = 0
+local repeatLast = 0
+local repeatEma = 0
+local repeatFrameEma = 0
+local repeatUseFrame = false
 
 local function catRank(name)
   for i, candidate in ipairs(CAT_ORDER) do
@@ -332,18 +339,61 @@ local function moveSelection(delta)
   end
 end
 
-local function repeatRate()
-  return math.abs(repeatDelta) >= PAGE_STEP and REPEAT_PAGE_RATE or REPEAT_RATE
-end
-
 local function beginRepeat(delta)
   if #filtered == 0 then
     return
   end
   repeatDir = delta > 0 and "down" or "up"
   repeatDelta = delta
-  repeatNext = noctalia.nowMs() + REPEAT_DELAY
-  pcall(noctalia.setUpdateInterval, REPEAT_RATE)
+  repeatVel = REPEAT_START_VEL / math.abs(delta)
+  repeatAccum = 0
+  repeatFrameEma = 0
+  repeatEma = REPEAT_TICK / 1000
+  repeatLast = noctalia.nowMs()
+  -- Frame ticks (API 18) fire once per rendered frame and carry the exact
+  -- frame delta — fast and regular enough that one row per step reads as
+  -- real scrolling. The update()-timer path stays as the fallback for hosts
+  -- without frame tick support.
+  repeatUseFrame = panel.setNeedsFrameTick ~= nil
+  if repeatUseFrame then
+    pcall(panel.setNeedsFrameTick, true)
+  else
+    pcall(noctalia.setUpdateInterval, REPEAT_TICK)
+  end
+end
+
+local function stepRepeat(deltaMs)
+  local dt
+  if deltaMs ~= nil and deltaMs > 0 then
+    dt = deltaMs / 1000
+  else
+    local now = noctalia.nowMs()
+    dt = (now - repeatLast) / 1000
+    repeatLast = now
+  end
+  if dt <= 0 then
+    return
+  end
+  if dt > REPEAT_MAX_DT then
+    dt = REPEAT_MAX_DT
+  end
+  local absDelta = math.abs(repeatDelta)
+  repeatFrameEma = repeatFrameEma > 0 and repeatFrameEma + (dt - repeatFrameEma) * 0.1 or dt
+  local stepMax = math.min(REPEAT_MAX_VEL / absDelta, 0.95 / math.max(repeatFrameEma, 0.001))
+  repeatVel = math.min(stepMax, repeatVel + (REPEAT_ACCEL / absDelta) * dt)
+  repeatAccum = repeatAccum + repeatVel * dt
+  if repeatAccum >= 1 then
+    local steps = math.floor(repeatAccum)
+    repeatAccum = repeatAccum - steps
+    moveSelection(repeatDelta * steps)
+  end
+end
+
+function onFrameTick(deltaMs)
+  if repeatDir == nil or not repeatUseFrame then
+    return
+  end
+  pcall(stepRepeat, tonumber(deltaMs))
 end
 
 local function stopRepeat()
@@ -351,6 +401,9 @@ local function stopRepeat()
     return
   end
   repeatDir = nil
+  if repeatUseFrame and panel.setNeedsFrameTick ~= nil then
+    pcall(panel.setNeedsFrameTick, false)
+  end
   if scanState ~= nil then
     pcall(noctalia.setUpdateInterval, SCAN_INTERVAL)
   else
@@ -502,7 +555,7 @@ function render()
     body,
     ui.row({ gap = 8, align = "center" }, {
       ui.label({
-        text = flashText or "Click a row to copy  ·  ↑↓ select  ·  PgUp/PgDn page  ·  ←→ filter  ·  ↵ copy  ·  Esc close",
+        text = flashText or "Click a row to copy  ·  ↑↓ select  ·  PgUp/PgDn page  ·  ↵ copy  ·  Esc close",
         fontSize = 11,
         color = "on_surface/0.4",
         flexGrow = 1,
@@ -632,13 +685,27 @@ function update()
       render()
     end
   end
-  if repeatDir ~= nil then
+  -- Timer fallback for hosts without frame tick support: the same velocity
+  -- model, paced by update() ticks. The dt EMA caps it at one row per tick
+  -- so a slow host timer slows the scroll instead of turning it into jumps.
+  if repeatDir ~= nil and not repeatUseFrame then
     local now = noctalia.nowMs()
-    if now >= repeatNext then
-      moveSelection(repeatDelta)
-      repeatNext = noctalia.nowMs() + repeatRate()
+    local dt = (now - repeatLast) / 1000
+    if dt > 0 then
+      local absDelta = math.abs(repeatDelta)
+      repeatEma = repeatEma + (dt - repeatEma) * 0.2
+      local stepAccel = REPEAT_ACCEL / absDelta
+      local stepMax = math.min(REPEAT_MAX_VEL / absDelta, 0.9 / math.max(repeatEma, 0.001))
+      repeatVel = math.min(stepMax, repeatVel + stepAccel * dt)
+      repeatAccum = math.min(repeatAccum + repeatVel * dt, 1.5)
+      local steps = math.floor(repeatAccum)
+      if steps >= 1 then
+        repeatAccum = repeatAccum - steps
+        moveSelection(repeatDelta * steps)
+      end
+      repeatLast = now
     end
-    pcall(noctalia.setUpdateInterval, REPEAT_RATE)
+    pcall(noctalia.setUpdateInterval, REPEAT_TICK)
   end
   if flashUntil ~= nil and noctalia.nowMs() > flashUntil then
     flashUntil = nil
@@ -668,12 +735,6 @@ function onClose()
   flashText = nil
 end
 
--- Noctalia on this system runs plugin_api 42, which swallows native key
--- auto-repeat for captured keys. Holding a key therefore repeats via the
--- panel's own timer: beginRepeat arms it on press, the release event (or
--- Escape, typing, or closing the panel) stops it. Chords are matched
--- case-insensitively and `pressed` is accepted as string or boolean, since
--- hosts have shipped both encodings.
 function onKey(chord, pressed)
   local raw = tostring(chord)
   local c = raw:lower()
