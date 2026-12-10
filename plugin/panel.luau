@@ -89,6 +89,11 @@ local function sortBindings(a, b)
   if ra ~= rb then
     return ra < rb
   end
+  -- Categories outside CAT_ORDER (dynamic `---- SECTION ----` headers from
+  -- binds.lua) share a rank: group them by name, alphabetically.
+  if (a.category or "") ~= (b.category or "") then
+    return (a.category or "") < (b.category or "")
+  end
   if (a.desc or "") ~= (b.desc or "") then
     return (a.desc or "") < (b.desc or "")
   end
@@ -438,7 +443,12 @@ function render()
     end
   end
   table.sort(categories, function(a, b)
-    return catRank(a) < catRank(b)
+    local ra = catRank(a)
+    local rb = catRank(b)
+    if ra ~= rb then
+      return ra < rb
+    end
+    return a < b
   end)
   catOptions = { "All" }
   for _, c in ipairs(categories) do
@@ -607,16 +617,16 @@ end
 -- underneath changes.
 function buildRow(b, n, isSelected)
   local cacheKey = tostring(n) .. "|" .. (isSelected and "s" or "n")
-    .. "|" .. (b.keys or "") .. "|" .. (b.desc or "")
+    .. "|" .. (b.keys or "") .. "|" .. (b.desc or "") .. "|" .. (b.category or "")
   local cached = rowCache[cacheKey]
   if cached ~= nil then
     return cached
   end
-  local desc = b.desc ~= "" and b.desc or "(no description)"
-  local meta = b.category or "Other"
-  if b.command ~= "" then
-    meta = meta .. "  ·  " .. b.command
-  end
+  -- The row title is the bind's description: for hl.bind lines with a
+  -- trailing `-- Title` comment that comment wins (see lib/luaconf.luau).
+  local title = b.desc ~= "" and b.desc or "(no description)"
+  local category = b.category or "Other"
+  local meta = b.command or ""
   local node = ui.row({
     key = "hk-" .. n,
     gap = 12,
@@ -632,11 +642,27 @@ function buildRow(b, n, isSelected)
     tooltip = b.command ~= "" and b.command or b.keys,
   }, {
     ui.column({ gap = 2, flexGrow = 1 }, {
-      ui.label({
-        text = desc,
-        fontSize = 13,
-        fontWeight = isSelected and "semibold" or "normal",
-        maxLines = 1,
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({
+          text = title,
+          fontSize = 13,
+          fontWeight = isSelected and "semibold" or "normal",
+          maxLines = 1,
+          flexGrow = 1,
+        }),
+        ui.row({
+          align = "center",
+          fill = "surface_container_high",
+          radius = 8,
+          paddingH = 8,
+          paddingV = 3,
+        }, {
+          ui.label({
+            text = category,
+            fontSize = 10,
+            color = "on_surface/0.6",
+          }),
+        }),
       }),
       ui.label({
         text = meta,

@@ -56,8 +56,13 @@ Add a keybind in your Hyprland config. For the CachyOS Lua DSL
 (`~/.config/hypr/config/binds.lua`):
 
 ```lua
-hl.bind(mainMod .. " + K", hl.dsp.exec_cmd(noctCall .. "panel-toggle necrqum/hotkeys:panel"))
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd(noctCall .. "panel-toggle necrqum/hotkeys:panel")) -- Toggle this panel
 ```
+
+A trailing `-- Title` comment on an `hl.bind(...)` line becomes the row's title in the
+panel (the category shows as a small chip next to it); without one, the comment line above
+the bind or the command itself is used. For `hyprland.conf`, the `bindd` description is the
+title.
 
 Or classic `hyprland.conf`:
 
@@ -99,11 +104,14 @@ hotkey-helper-uninstall --without remover   # keep the uninstaller itself
 - `lib/hyprland.luau` parses `hyprland.conf`: it follows `source =` directives (with glob
   support), resolves `$variables`, and understands all bind variants (`bind`, `bindd`,
   `binde`, `bindl`, `bindm`, …).
-- `lib/luaconf.luau` contains the CachyOS Hyprland Lua DSL scanner (`hl.bind(...)`, section
-  comments become categories, loops and helpers are followed) plus heuristic scanners for
-  WezTerm, Neovim, and Awesome configs.
-- Binds are categorized by dispatcher/command (Launch, Windows, Workspaces, Media, Screenshots,
-  Session, Devices, Noctalia, …).
+- `lib/luaconf.luau` contains the CachyOS Hyprland Lua DSL scanner (`hl.bind(...)`, a trailing
+  `-- Title` on the bind line becomes the row title, loops and helpers are followed) plus
+  heuristic scanners for WezTerm, Neovim, and Awesome configs.
+- Categories are dynamic: an all-caps `---- SECTION ----` header in `binds.lua` becomes the
+  category of every bind below it (e.g. `---- WINDOW MANAGEMENT ----` → "Window Management"),
+  shown as the chip in each row and in the filter dropdown. Binds before the first header (or
+  in `hyprland.conf`, which has no sections) fall back to dispatcher/command heuristics
+  (Launch, Windows, Workspaces, Media, Screenshots, Session, Devices, Noctalia, …).
 
 ## License
 

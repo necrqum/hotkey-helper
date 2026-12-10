@@ -360,6 +360,33 @@ local function prettyHlKeys(spec, vars)
   return table.concat(out, " + ")
 end
 
+-- Returns the trailing `-- Title` comment of a code line, ignoring `--`
+-- sequences inside string literals (e.g. inside exec_cmd('...')).
+local function trailingComment(line)
+  local q = nil
+  local i = 1
+  while i <= #line do
+    local c = line:sub(i, i)
+    if q then
+      if c == q then
+        q = nil
+      end
+    elseif c == '"' or c == "'" then
+      q = c
+    elseif c == "-" and line:sub(i + 1, i + 1) == "-" then
+      local rest = trim(line:sub(i + 2))
+      rest = rest:gsub("^%[%[", ""):gsub("%]%]$", "")
+      rest = trim(rest)
+      if rest ~= "" then
+        return rest
+      end
+      return nil
+    end
+    i = i + 1
+  end
+  return nil
+end
+
 local function hlCategory(expr)
   local e = expr:lower()
   if e:find("window") or e:find("focus") or e:find("cycle") or e:find("fullscreen") or e:find("float") then
@@ -408,6 +435,7 @@ function M.hlScanner(bindings)
         end
         local bindPos = line:find("hl%.bind[%a]*%s*%(")
         if bindPos then
+          local lineTitle = trailingComment(line)
           local args = extractCallArgs(line:sub(bindPos))
           if args then
             local parts = splitTopLevel(args)
@@ -421,7 +449,7 @@ function M.hlScanner(bindings)
               end
               local desc, category
               if command ~= "" then
-                desc = pendingComment or command
+                desc = lineTitle or pendingComment or command
                 local lower = command:lower()
                 if lower:find("noctalia", 1, true) then
                   category = "Noctalia"
@@ -436,9 +464,14 @@ function M.hlScanner(bindings)
                 end
               else
                 local fnBody = expr:match("^function%s*%b()%s*(.-)%s*end$")
-                desc = pendingComment or fnBody or trim(expr:gsub("^hl%.dsp%.", ""):gsub("%s+", " "))
-                category = section or hlCategory(expr) or "Hyprland Lua"
+                desc = lineTitle or pendingComment or fnBody or trim(expr:gsub("^hl%.dsp%.", ""):gsub("%s+", " "))
+                category = hlCategory(expr) or "Hyprland Lua"
               end
+              -- A `---- SECTION ----` header wins over the command heuristics:
+              -- the category then follows the file's own organization. Binds
+              -- before the first header (or in files without headers) keep
+              -- the heuristic category.
+              category = section or category
               addBinding(bindings, {
                 keys = keys,
                 desc = desc,
